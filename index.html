@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ダイノラン</title>
+<meta name="claude:search" content="タップでジャンプする横スクロールの恐竜ランナーゲーム。右に走る恐竜が迫るサボテンを飛び越える。スコアに応じて昼と夜が切り替わり、ハイスコアは端末に保存される。Chromeのオフライン恐竜ゲームに似たミニゲーム。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ダイノラン">
+<meta name="theme-color" content="#f3efe2">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0}
+body{background:#f3efe2;color:#2f3a2a;font-family:-apple-system,"Hiragino Sans",sans-serif;
+display:flex;flex-direction:column;align-items:center;justify-content:center;
+-webkit-user-select:none;user-select:none;touch-action:manipulation;overflow:hidden;overscroll-behavior:none;-webkit-touch-callout:none}
+canvas{width:100%;max-width:640px;height:auto;display:block}
+p{margin:12px 0 0;font-size:14px;opacity:.7}
+</style>
+</head>
+<body>
+<canvas id="c" width="640" height="320"></canvas>
+<p>画面をタップでジャンプ</p>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=640,H=320,GY=250;
+const DAY={sky:'#f3efe2',ground:'#5a4a32',ink:'#2f3a2a',dino:'#3f7d4e',cactus:'#8a5a2b'};
+const NIGHT={sky:'#141b2b',ground:'#9aa3b8',ink:'#e6eadf',dino:'#7fcf92',cactus:'#d3a36a'};
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,n)=>{const A=hex(a),B=hex(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*n)).join(',')+')'};
+const stars=Array.from({length:24},(_,i)=>({x:(i*97)%W,y:12+(i*53)%150,r:i%3===0?2:1}));
+const HALF=1500;
+let best=0;try{best=+localStorage.getItem('dino-best')||0}catch(e){}
+let dino,obs,speed,score,spawn,t,state='ready',isNew=false,night=0;
+function reset(){dino={x:70,y:GY-44,w:36,h:44,vy:0,on:true};obs=[];speed=5;score=0;spawn=60;t=0;isNew=false;night=0;state='play'}
+function jump(){
+  if(state!=='play'){reset();return}
+  if(dino.on){dino.vy=-13.5;dino.on=false}
+}
+addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();jump()}});
+function update(){
+  t++;speed=5+4*Math.log(1+score/200);score+=speed*0.1;
+  const target=Math.floor(score/HALF)%2;night+=(target-night)*0.02;
+  dino.vy+=0.75;dino.y+=dino.vy;
+  if(dino.y>=GY-dino.h){dino.y=GY-dino.h;dino.vy=0;dino.on=true}
+  if(--spawn<=0){
+    const h=30+Math.random()*30,w=16+Math.random()*14;
+    obs.push({x:W+20,w:w,h:h});
+    spawn=Math.max(45,(60+Math.random()*60)*(5/speed));
+  }
+  obs.forEach(o=>o.x-=speed);
+  obs=obs.filter(o=>o.x+o.w>-10);
+  for(const o of obs){
+    if(dino.x+6<o.x+o.w&&dino.x+dino.w-6>o.x&&dino.y+6<GY&&dino.y+dino.h>GY-o.h+4){
+      state='over';
+      if(score>best){best=score;isNew=true;try{localStorage.setItem('dino-best',Math.floor(best))}catch(e){}}
+    }
+  }
+}
+function draw(){
+  const c=k=>mix(DAY[k],NIGHT[k],night);
+  const sky=c('sky');
+  document.body.style.background=sky;document.body.style.color=c('ink');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#fff';
+  stars.forEach(s=>{ctx.globalAlpha=Math.max(0,night*1.3-0.3);ctx.fillRect(s.x,s.y,s.r,s.r)});
+  ctx.globalAlpha=1-night;ctx.fillStyle='#e8a93a';ctx.beginPath();ctx.arc(540,70,26,0,7);ctx.fill();
+  ctx.globalAlpha=night;ctx.fillStyle='#f4efd0';ctx.beginPath();ctx.arc(540,70,24,0,7);ctx.fill();
+  ctx.fillStyle=sky;ctx.beginPath();ctx.arc(550,64,21,0,7);ctx.fill();
+  ctx.globalAlpha=1;
+  ctx.fillStyle=c('ground');ctx.fillRect(0,GY,W,3);
+  for(let i=0;i<12;i++){const x=((i*70-t*speed)%W+W)%W;ctx.fillRect(x,GY+14+(i%3)*10,14,2)}
+  const parts=o=>[[o.x,GY-o.h,o.w,o.h],[o.x-8,GY-o.h*0.65,8,6],[o.x-8,GY-o.h*0.65-14,6,14],[o.x+o.w,GY-o.h*0.5,8,6],[o.x+o.w+2,GY-o.h*0.5-14,6,14]];
+  ctx.fillStyle='#fff';
+  obs.forEach(o=>parts(o).forEach(([x,y,w,h])=>ctx.fillRect(x-3,y-3,w+6,h+6)));
+  ctx.fillStyle='#d9480f';
+  obs.forEach(o=>parts(o).forEach(([x,y,w,h])=>ctx.fillRect(x,y,w,h)));
+  const d=dino;ctx.fillStyle=c('dino');
+  ctx.fillRect(d.x,d.y+14,26,24);
+  ctx.fillRect(d.x+16,d.y,20,18);
+  ctx.fillRect(d.x-10,d.y+22,12,6);
+  const step=d.on?Math.floor(t/6)%2:0;
+  ctx.fillRect(d.x+4,d.y+38,6,6-(step?4:0));
+  ctx.fillRect(d.x+16,d.y+38,6,6-(step?0:4));
+  ctx.fillStyle=sky;ctx.fillRect(d.x+28,d.y+4,4,4);
+  ctx.fillStyle=c('ink');ctx.font='bold 20px -apple-system,sans-serif';ctx.textAlign='right';
+  ctx.fillText(Math.floor(score),W-16,30);
+  ctx.font='14px -apple-system,"Hiragino Sans",sans-serif';
+  ctx.fillText('ハイスコア '+Math.floor(best),W-16,52);
+  if(state!=='play'){
+    ctx.textAlign='center';ctx.font='bold 28px -apple-system,"Hiragino Sans",sans-serif';
+    ctx.fillText(state==='ready'?'タップでスタート':'ゲームオーバー',W/2,120);
+    ctx.font='18px -apple-system,"Hiragino Sans",sans-serif';
+    if(state==='over'){
+      ctx.fillText(isNew?'ハイスコア更新!  '+Math.floor(score):'スコア '+Math.floor(score),W/2,152);
+      ctx.fillText('タップでもう一度',W/2,180);
+    }
+  }
+}
+function loop(){if(state==='play')update();draw();requestAnimationFrame(loop)}
+reset();state='ready';loop();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
